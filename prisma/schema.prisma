@@ -46,7 +46,7 @@ model submissions {
   id               String     @id @default(cuid())
   userId           String     @map("user_id") @db.VarChar(255)
   assignmentId     String     @map("assignment_id") @db.VarChar(255)
-  task             tasks      @relation(fields: [taskId], references: [id], onDelete: NoAction)
+  task             tasks      @relation(fields: [taskId], references: [id], onDelete: Cascade)
   taskId           Int        @map("task_id")
   language         Language
   mode             Mode
