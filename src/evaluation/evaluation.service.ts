@@ -197,6 +197,9 @@ export class EvaluationService {
     if (!elements) {
       return;
     }
+
+    const criteriaMap = new Map<string, GradingCriteriaSchema>();
+
     for (const evaluationCriteria of task.additionalData.evaluationCriteria) {
       const evaluationElements = this.parserService.getAST(
         evaluationCriteria.subtree,
@@ -212,28 +215,37 @@ export class EvaluationService {
           element,
           evaluationElement,
           evaluationCriteria.allowIncorrectFactClass,
-          evaluationCriteria.allowAdditionalElements,
+          evaluationCriteria.isPartialSolution,
         );
 
-        criteria.push({
-          name: evaluationCriteria.name,
-          points: criteriaPassed ? evaluationCriteria.points : 0,
-          passed: criteriaPassed,
-          feedback: this.i18n.t(
-            criteriaPassed
-              ? 'general.correct.extended'
-              : 'general.incorrect.extended',
-            {
-              lang: submission.language.toLowerCase(),
-              args: { name: evaluationCriteria.name },
-            },
-          ),
-        });
+        const existingCriteria = evaluationCriteria.id
+          ? criteriaMap.get(evaluationCriteria.id)
+          : null;
+
+        if (!existingCriteria) {
+          criteriaMap.set(evaluationCriteria.name, {
+            name: evaluationCriteria.name,
+            points: criteriaPassed ? evaluationCriteria.points : 0,
+            passed: criteriaPassed,
+            feedback: this.i18n.t(
+              criteriaPassed
+                ? 'general.correct.extended'
+                : 'general.incorrect.extended',
+              {
+                lang: submission.language.toLowerCase(),
+                args: { name: evaluationCriteria.name },
+              },
+            ),
+          });
+        }
         if (!criteriaPassed) {
           break;
         }
       }
     }
+    criteriaMap.forEach((value) => {
+      criteria.push(value);
+    });
   }
 
   private findElementByName(
@@ -262,16 +274,16 @@ export class EvaluationService {
     submissionElement: AbstractElement,
     evaluationCriteriaElement: AbstractElement,
     allowIncorrectFactClass: boolean,
-    allowAdditionalElements: boolean,
+    isPartialSolution: boolean,
   ): boolean {
     try {
       if (!submissionElement || !evaluationCriteriaElement) {
         return false;
       }
-      if (
+      const isInstanceOfFactElement =
         submissionElement instanceof FactElement &&
-        evaluationCriteriaElement instanceof FactElement
-      ) {
+        evaluationCriteriaElement instanceof FactElement;
+      if (isInstanceOfFactElement) {
         if (allowIncorrectFactClass) {
           return true;
         }
@@ -281,10 +293,9 @@ export class EvaluationService {
         const isFactEqual =
           evaluationCriteriaFact.equalsWithoutDimensions(submissionFact);
 
-        if (
-          evaluationCriteriaFact.dimensions.length === 0 &&
-          allowAdditionalElements
-        ) {
+        const hasNoDimensionsAndIsPartialSolution =
+          evaluationCriteriaFact.dimensions.length === 0 && isPartialSolution;
+        if (hasNoDimensionsAndIsPartialSolution) {
           return isFactEqual;
         } else {
           for (const dimension of evaluationCriteriaFact.dimensions) {
@@ -295,7 +306,7 @@ export class EvaluationService {
               submissionDimension,
               dimension,
               allowIncorrectFactClass,
-              allowAdditionalElements,
+              isPartialSolution,
             );
             if (!isDimensionEqual) {
               return false;
@@ -304,11 +315,11 @@ export class EvaluationService {
           return isFactEqual;
         }
       }
-      if (
+      const isInstanceOfDimensionElementAndIsPartialSolution =
         submissionElement instanceof DimensionElement &&
         evaluationCriteriaElement instanceof DimensionElement &&
-        allowAdditionalElements
-      ) {
+        isPartialSolution;
+      if (isInstanceOfDimensionElementAndIsPartialSolution) {
         const evaluationCriteriaDimension =
           evaluationCriteriaElement as DimensionElement;
         const submissionDimension = submissionElement as DimensionElement;

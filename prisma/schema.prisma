@@ -36,8 +36,8 @@ model evaluationCriterias {
   points                  Float
   subtree                 String         @db.VarChar(5000)
   abstractSyntaxTree      Json           @db.Json
-  allowAdditionalElements Boolean        @default(false) @map("allow_additional_elements")
-  allowIncorrectFactClass Boolean        @default(false) @map("allow_incorrect_fact_class")
+  isPartialSolution       Boolean        @map("is_partial_solution") @default(false)
+  allowIncorrectFactClass Boolean        @map("allow_incorrect_fact_class") @default(false)
   additionalDataId        String
   additionalData          additionalData @relation(fields: [additionalDataId], references: [id], onDelete: Cascade)
 }
@@ -54,7 +54,7 @@ model submissions {
   submission       submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
   submissionId     String     @unique
   grading          grading[]
-  gradingAvailable Boolean    @default(false) @map("grading_available")
+  gradingAvailable Boolean    @map("grading_available") @default(false)
 }
 
 model submission {
