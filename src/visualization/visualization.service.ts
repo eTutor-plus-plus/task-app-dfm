@@ -85,24 +85,30 @@ export class VisualizationService {
           .forceSimulation(nodes)
           .force(
             'link',
-            d3.forceLink(links).id((d: d3.SimulationNodeDatum) => {
-              const graphNode = d as GraphNode;
-              return graphNode.id;
-            }),
+            d3
+              .forceLink(links)
+              .id((d: d3.SimulationNodeDatum) => {
+                const graphNode = d as GraphNode;
+                return graphNode.id;
+              })
+              .distance(50)
+              .strength(1),
           )
           .force('center', d3.forceCenter(SVG_WIDTH / 2, SVG_HEIGHT / 2))
           .force(
             'collide',
             d3.forceCollide((d: GraphNode) => {
               if (d.graphNodeType === 'FACT') {
-                return FACT_NODE_BASE_WIDTH / 1.5;
+                return FACT_NODE_BASE_WIDTH / 2;
               } else if (d.graphNodeType === 'LEVEL') {
                 return LEVEL_NODE_RADIUS * 7;
               } else {
-                return DESCR_NODE_BASE_WIDTH / 1.5;
+                return DESCR_NODE_BASE_WIDTH / 2;
               }
             }),
-          );
+          )
+          .force('x', d3.forceX(SVG_WIDTH / 2).strength(0.1))
+          .force('y', d3.forceY(SVG_HEIGHT / 2).strength(0.1));
 
         svg
           .append('defs')
@@ -444,12 +450,6 @@ export class VisualizationService {
             const middleX = (sourceNode.x + targetNode.x) / 2;
             const middleY = (sourceNode.y + targetNode.y) / 2;
 
-            convergenceLinkClones
-              .attr('x1', middleX)
-              .attr('y1', middleY)
-              .attr('x2', targetNode.x)
-              .attr('y2', targetNode.y);
-
             d3.select(this)
               .attr('x1', sourceNode.x)
               .attr('y1', sourceNode.y)
@@ -457,6 +457,20 @@ export class VisualizationService {
               .attr('y2', middleY);
           });
           node.attr('transform', (d) => 'translate(' + d.x + ',' + d.y + ')');
+        });
+
+        convergenceLinkClones.each(function (d: GraphLink) {
+          const sourceNode = d.source as GraphNode;
+          const targetNode = d.target as GraphNode;
+
+          const middleX = (sourceNode.x + targetNode.x) / 2;
+          const middleY = (sourceNode.y + targetNode.y) / 2;
+
+          d3.select(this)
+            .attr('x1', middleX)
+            .attr('y1', middleY)
+            .attr('x2', targetNode.x)
+            .attr('y2', targetNode.y);
         });
 
         // The end event is triggered when the simulation is done
@@ -511,7 +525,7 @@ export class VisualizationService {
         let currentLevel = hierarchy.head;
         while (currentLevel) {
           const levelNode = new GraphNode();
-          levelNode.id = currentLevel.name;
+          levelNode.id = currentLevel.name + dimension.name;
           levelNode.displayName = currentLevel.name;
           levelNode.graphNodeType =
             currentLevel.levelType === LevelType.LEVEL
@@ -553,7 +567,7 @@ export class VisualizationService {
             (node) => node.id === element.name,
           );
           const graphNodeTarget = graphNodes.find(
-            (node) => node.id === currentLevel.name,
+            (node) => node.id === currentLevel.name + dimension.name,
           );
           if (graphNodeSource && graphNodeTarget) {
             factHeadLink.source = graphNodeSource.id;
@@ -561,7 +575,9 @@ export class VisualizationService {
             factHeadLink.connectionType = ConnectionType.SIMPLE;
             //Cannot be optional
             //factHeadLink.optional = currentLevel.connection_optional;
-            links.push(factHeadLink);
+            if (!this.containsGraphLink(links, factHeadLink)) {
+              links.push(factHeadLink);
+            }
           }
         });
       } else if (element instanceof DimensionElement) {
@@ -569,25 +585,29 @@ export class VisualizationService {
       }
     });
 
+    // Add links between the levels of the dimensions
     dimensions.forEach((dimension) => {
       dimension.hierarchies.forEach((hierarchy) => {
         let currentLevel = hierarchy.head;
         while (currentLevel.nextLevel) {
           const link = new GraphLink();
           link.source = graphNodes.find(
-            (node) => node.id === currentLevel.name,
+            (node) => node.id === currentLevel.name + dimension.name,
           ).id;
           link.target = graphNodes.find(
-            (node) => node.id === currentLevel.nextLevel.name,
+            (node) => node.id === currentLevel.nextLevel.name + dimension.name,
           ).id;
           link.connectionType = currentLevel.connectionType;
           link.optional = currentLevel.connectionOptional;
-          links.push(link);
+          if (!this.containsGraphLink(links, link)) {
+            links.push(link);
+          }
           currentLevel = currentLevel.nextLevel;
         }
       });
     });
 
+    // Add links between the facts and the dimensions
     for (let i = 0; i < factNodes.length; i++) {
       for (let j = i + 1; j < factNodes.length; j++) {
         const link = new GraphLink();
@@ -599,9 +619,17 @@ export class VisualizationService {
         ).id;
         link.connectionType = ConnectionType.SIMPLE;
         link.linkType = 'factLink';
-        links.push(link);
+        if (!this.containsGraphLink(links, link)) {
+          links.push(link);
+        }
       }
     }
     return links;
+  }
+
+  private containsGraphLink(links: GraphLink[], link: GraphLink): boolean {
+    return links.some(
+      (l) => l.source === link.source && l.target === link.target,
+    );
   }
 }
